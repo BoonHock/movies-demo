@@ -40,19 +40,23 @@
 
 <script lang="ts" setup>
 import { ref } from "vue";
-import axios from "axios";
 import type { Movie } from "@/types/movie";
 import { useAppStore } from "@/stores/app";
 import { useSnackbarStore } from "@/stores/snackbar";
 
 const props = withDefaults(
   defineProps<{
-    pageType?: "all" | "favourites";
+    movies: Movie[];
+    totalResults: number;
+    loading?: boolean;
   }>(),
   {
-    pageType: "all",
+    movies: () => [],
+    totalResults: 0,
+    loading: false,
   }
 );
+const emit = defineEmits(["update:options"]);
 
 const appStore = useAppStore();
 const snackbar = useSnackbarStore();
@@ -70,9 +74,6 @@ watch(
   }
 );
 
-const movies = ref<Movie[]>([]);
-const totalResults = ref(0);
-const loading = ref(false);
 let debounceTimer: number;
 const page = ref(1);
 
@@ -83,67 +84,7 @@ const headers = [
   { title: "", key: "isFavourite", sortable: false, width: "5%" },
 ];
 
-const fetchMovies = async () => {
-  const searchTitle = search.value.Title.trim();
-  const searchYear = search.value.Year.trim();
-  loading.value = true;
-  try {
-    if (props.pageType === "all") {
-      const response = await axios.get(
-        "https://jsonmock.hackerrank.com/api/movies/search/",
-        {
-          params: {
-            ...(searchTitle
-              ? {
-                  Title: searchTitle,
-                }
-              : {}),
-            ...(searchYear
-              ? {
-                  Year: searchYear,
-                }
-              : {}),
-            page: page.value,
-          },
-        }
-      );
-      movies.value = response.data.data?.map((movie: any) => ({
-        ...movie,
-        isFavourite: appStore.isMovieLiked(movie.imdbID),
-      })) as Movie[];
-      totalResults.value = response.data.total;
-    } else {
-      const allFavourites = appStore.likedMovies.filter((movie) => {
-        const matchesTitle = searchTitle
-          ? movie.Title.toLowerCase().includes(searchTitle.toLowerCase())
-          : true;
-        const matchesYear = searchYear
-          ? movie.Year.toString() === searchYear
-          : true;
-        return matchesTitle && matchesYear;
-      });
-      totalResults.value = allFavourites.length;
-      const itemsPerPage = 10;
-      const startIndex = (page.value - 1) * itemsPerPage;
-      movies.value = allFavourites.slice(startIndex, startIndex + itemsPerPage);
-    }
-
-    if (page.value === 2) {
-      throw new Error();
-    }
-  } catch (error) {
-    snackbar.showSnackbar({
-      text: "demo error. bla bla bla...",
-      color: "error",
-      timeout: 3000,
-    });
-  }
-  loading.value = false;
-};
-
 function loadItems(data?: { page: number }) {
-  console.log("loadItems", data);
-
   // Clear existing debounce timer
   if (debounceTimer) {
     clearTimeout(debounceTimer);
@@ -152,12 +93,11 @@ function loadItems(data?: { page: number }) {
   // Set up debounced function call
   debounceTimer = setTimeout(() => {
     page.value = data?.page || 1;
-    fetchMovies();
+    emit("update:options", { page: page.value, search: search.value });
   }, 500);
 }
 
 function rowClicked(_: Event, { item }: { item: Movie }) {
-  console.log("rowClicked", item);
   snackbar.showSnackbar({
     text: `You clicked on "${item.Title}" (${item.Year})`,
   });

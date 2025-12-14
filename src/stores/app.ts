@@ -8,7 +8,6 @@ export const useAppStore = defineStore("app", {
   }),
   actions: {
     toggleLikeMovie(movie: Movie) {
-      console.log("toggleLikeMovie", movie);
       const index = this.likedMovies.findIndex(
         (m) => m.imdbID === movie.imdbID
       );
